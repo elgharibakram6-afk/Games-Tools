@@ -1,0 +1,105 @@
+// main.js
+const TOTAL_JUEGOS = 510, JUEGOS_POR_CARGA = 50;
+let juegosCargados = 0;
+let usuario = "";
+const gamesDiv = document.getElementById("games");
+const statusDiv = document.getElementById("status");
+
+// SOCKET.IO
+const socket = io("http://localhost:3000");
+socket.on("chat", msg => {
+    const div = document.createElement("div");
+    div.innerText = msg.user + ": " + msg.text;
+    document.getElementById("chatAdmin").appendChild(div);
+});
+socket.on("expulsado", msg => { alert(msg); location.reload(); });
+
+// LOGIN
+function entrar() {
+    const input = document.getElementById("usernameInput").value.trim();
+    if (!input) return alert("Debes escribir un nombre de usuario");
+    usuario = input;
+    localStorage.setItem("usuarioActual", usuario);
+
+    document.getElementById("loginScreen").style.display = "none";
+    document.querySelector("header").style.display = "block";
+    document.getElementById("adminBtn").style.display = "block";
+    statusDiv.style.display = "block";
+    gamesDiv.style.display = "grid";
+
+    cargarUsuario();
+    cargarJuegos();
+    socket.emit("setUser", usuario);
+}
+
+// Cargar / Guardar Usuario
+function cargarUsuario() {
+    if(!localStorage.getItem("monedas_" + usuario)) localStorage.setItem("monedas_" + usuario,0);
+    if(!localStorage.getItem("ranking_score_" + usuario)) localStorage.setItem("ranking_score_" + usuario,0);
+    if(!localStorage.getItem("tiempoTotal_" + usuario)) localStorage.setItem("tiempoTotal_" + usuario,0);
+}
+function guardarProgreso() {
+    // aquí se guarda todo en localStorage
+}
+
+// SCROLL INFINITO + JUEGOS
+function cargarJuegos() {
+    const max = Math.min(juegosCargados+JUEGOS_POR_CARGA, TOTAL_JUEGOS);
+    for(let i=juegosCargados+1;i<=max;i++){
+        let tipo, precio, bloqueado=false;
+        if(i<=120){ tipo="basic"; precio="Gratis"; }
+        else if(i<=180){ tipo="medium"; precio="9,00€"; bloqueado=true; }
+        else{ tipo="premium"; precio="20,00€ (2 meses)"; bloqueado=true; }
+        if(tienePremium()) bloqueado=false;
+
+        const div=document.createElement("div");
+        div.className=`game ${tipo} ${bloqueado?"locked":""}`;
+        const imagen=`https://picsum.photos/seed/game${i}/150/150`;
+        div.innerHTML=`
+            <img src="${imagen}" alt="Juego ${i}" loading="lazy"/>
+            <h4>Juego ${i}</h4>
+            <p>${precio}</p>
+            ${bloqueado?`<button class="buy" onclick="comprar('${tipo}')">Comprar</button>`:`<button class="play" onclick="jugar(${i})">Jugar</button>`}
+        `;
+        gamesDiv.appendChild(div);
+    }
+    juegosCargados=max;
+}
+window.addEventListener("scroll",()=>{if((window.innerHeight+window.scrollY)>=document.body.offsetHeight-100){if(juegosCargados<TOTAL_JUEGOS)cargarJuegos();}});
+
+// PANEL ADMIN
+document.getElementById("adminBtn").onclick=()=>{
+    const pass=prompt("Introduce contraseña Admin:");
+    if(pass!=="akraM2011") return alert("Contraseña incorrecta");
+    const panel=document.getElementById("adminPanel");
+    panel.style.display = panel.style.display==="block"?"none":"block";
+};
+
+// FUNCIONES ADMIN
+function darMonedas(){
+    const jugador = prompt("Nombre del jugador:");
+    if(!jugador) return;
+    const cantidad = parseInt(prompt("Cantidad de monedas:"),10);
+    if(isNaN(cantidad)||cantidad<=0) return alert("Cantidad inválida");
+    let monedas = parseInt(localStorage.getItem("monedas_" + jugador)) || 0;
+    monedas+=cantidad;
+    localStorage.setItem("monedas_" + jugador, monedas);
+    if(jugador===usuario) actualizarMonedas();
+    alert(`${cantidad} monedas otorgadas a ${jugador}`);
+}
+
+function expulsarJugador(){const j=prompt("Nombre del jugador a expulsar");if(j){socket.emit("expulsar",{user:j}); alert(j+" expulsado");}}
+function desbloquearTodos(){localStorage.setItem("premium_"+usuario,true);alert("Todos los juegos desbloqueados");}
+function activarPremium(){localStorage.setItem("premium_"+usuario,true);alert("Premium activado");}
+function desactivarPremium(){localStorage.setItem("premium_"+usuario,false);alert("Premium desactivado");}
+function resetear(){localStorage.clear();alert("Progreso reseteado");}
+function verRankingGlobal(){alert("Función de ranking global demo");}
+function verUsuariosLogros(){alert("Función logros demo");}
+function filtrarJuegos(){/* filtrar juegos por nombre */ }
+function enviarChatAdmin(){const txt=document.getElementById("chatAdminInput").value; if(txt){socket.emit("chat",{user:usuario,text:txt}); document.getElementById("chatAdminInput").value="";}}
+
+// FUNCIONES JUEGO
+function tienePremium(){return localStorage.getItem("premium_"+usuario)==="true";}
+function jugar(id){alert("Jugando juego "+id);}
+function comprar(tipo){alert("Comprar "+tipo);}
+function actualizarMonedas(){statusDiv.innerText="Monedas: "+localStorage.getItem("monedas_"+usuario);}
